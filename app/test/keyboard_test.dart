@@ -349,7 +349,7 @@ void main() {
 
       // Open categorized Emoji drawer
       final emojiDef = kKeyDefs.firstWhere((k) => k.id == 'emoji');
-      await tester.tapAt(kbTopLeft + Offset(emojiDef.x * scale, emojiDef.y * scale));
+      await tester.longPressAt(kbTopLeft + Offset(emojiDef.x * scale, emojiDef.y * scale));
       await tester.pumpAndSettle();
       expect(find.text('Faces'), findsOneWidget);
       expect(find.text('Hearts'), findsOneWidget);

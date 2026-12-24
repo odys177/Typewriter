@@ -1270,7 +1270,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
       } else if (def.special == KeySpecial.mode) {
         label = cfg.modeLabel;
       } else if (def.special == KeySpecial.emoji) {
-        label = 'EMOJI';
+        label = arabic ? 'EN' : 'ع';
       } else if (def.special == KeySpecial.returnKey) {
         label = switch (actionLabel) {
           'send' => 'SEND',

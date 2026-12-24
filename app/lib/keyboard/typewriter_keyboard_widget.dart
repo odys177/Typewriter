@@ -78,6 +78,9 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   KeyboardLayer? _chordOriginLayer;
   String? _chordHoverKeyId;
 
+  // Language key: tap switches language, long-press opens emoji
+  int? _langPointerId;
+
   // Spacebar trackpad state
   int? _spacePointerId;
   DateTime? _spaceDownTime;
@@ -186,6 +189,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       _backspaceRepeatTimer = null;
       _pointerToKey.clear();
       _spacePointerId = null;
+      _langPointerId = null;
       _physics.releaseAll();
       if (_ticker.isActive) {
         _ticker.stop();
@@ -493,14 +497,11 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
     }
     if (id == 'emoji') {
       _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
-      setState(() {
-        _emojiOpen = !_emojiOpen;
-        _quickMenuOpen = false;
-        _clipboardOpen = false;
-        if (_emojiOpen && _recentEmojis.isNotEmpty && _emojiCategoryIndex == 1) {
-          _emojiCategoryIndex = 0;
-        }
-      });
+      if (_emojiOpen) {
+        setState(() => _emojiOpen = false);
+      } else {
+        _toggleLanguage();
+      }
       return;
     }
 
@@ -526,6 +527,27 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
         _shifted = false;
       });
     }
+  }
+
+  void _toggleLanguage() {
+    final next = _prefs.isArabic ? 'en' : 'ar';
+    _quickMenuOpen = false;
+    _clipboardOpen = false;
+    unawaited(
+      _updatePref('keyboardLanguage', next, _prefs.copyWith(keyboardLanguage: next)),
+    );
+  }
+
+  void _openEmojiDrawer() {
+    _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode', heavy: true);
+    setState(() {
+      _emojiOpen = true;
+      _quickMenuOpen = false;
+      _clipboardOpen = false;
+      if (_recentEmojis.isNotEmpty && _emojiCategoryIndex == 1) {
+        _emojiCategoryIndex = 0;
+      }
+    });
   }
 
   void _commitSpaceInstant() {
@@ -605,6 +627,18 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       _spaceDragAccum = 0.0;
       _spaceDidDrag = false;
       _commitSpaceInstant();
+      return;
+    }
+
+    if (id == 'emoji') {
+      // Act on release, so a long-press does not also switch the language.
+      _langPointerId = e.pointer;
+      _longPressTimers[e.pointer]?.cancel();
+      _longPressTimers[e.pointer] = Timer(const Duration(milliseconds: 380), () {
+        if (!_pointerToKey.containsKey(e.pointer) || !mounted) return;
+        _langPointerId = null;
+        _openEmojiDrawer();
+      });
       return;
     }
 
@@ -780,6 +814,11 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   void _onPointerEnd(int pointer, {bool cancelled = false}) {
     _longPressTimers.remove(pointer)?.cancel();
     final id = _pointerToKey.remove(pointer);
+
+    if (pointer == _langPointerId) {
+      _langPointerId = null;
+      if (!cancelled) _executeKeyAction('emoji');
+    }
 
     if (pointer == _chordPointerId) {
       final hoverId = _chordHoverKeyId;

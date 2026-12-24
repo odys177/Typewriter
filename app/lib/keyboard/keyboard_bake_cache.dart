@@ -1900,22 +1900,23 @@ class KeyboardBakeCache {
     }
 
     if (def.special == KeySpecial.emoji) {
-      final strokePaint = Paint()
+      // Language key: a globe.
+      void drawGlobe(Paint p) {
+        c.drawCircle(Offset.zero, 25.0, p);
+        c.drawOval(Rect.fromCenter(center: Offset.zero, width: 23, height: 50), p);
+        c.drawLine(const Offset(-25, 0), const Offset(25, 0), p);
+        c.drawLine(const Offset(-21, -13.5), const Offset(21, -13.5), p);
+        c.drawLine(const Offset(-21, 13.5), const Offset(21, 13.5), p);
+      }
+
+      Paint stroke(double width, Color color) => Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
+        ..strokeWidth = width
         ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = inkColor;
-      c.drawCircle(Offset.zero, 25.0, strokePaint);
-      final eyePaint = Paint()..color = inkColor;
-      c.drawOval(Rect.fromCenter(center: const Offset(-8.2, -6.2), width: 3.4, height: 4.8), eyePaint);
-      c.drawOval(Rect.fromCenter(center: const Offset(8.2, -6.2), width: 3.4, height: 4.8), eyePaint);
-      final smile = Path()
-        ..moveTo(-12.5, 3.8)
-        ..lineTo(12.5, 3.8)
-        ..quadraticBezierTo(0, 19.5, -12.5, 3.8)
-        ..close();
-      c.drawPath(smile, strokePaint);
+        ..color = color;
+
+      if (crystal) drawGlobe(stroke(6.0, const Color(0xDDFFFFFF)));
+      drawGlobe(stroke(3.0, inkColor));
       c.restore();
       return;
     }
