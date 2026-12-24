@@ -133,7 +133,66 @@ const Map<KeyboardLayer, LayerConfig> kKeyboardLayers = {
   ),
 };
 
+/// Arabic letters (base page). The most common letters are all one tap away.
+const LayerConfig kArabicBase = LayerConfig(
+  r1: ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح'],
+  r2: ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م'],
+  r3: ['ج', 'ط', 'ك', 'د', 'ز', 'و', 'ر'],
+  shiftText: null,
+  modeLabel: '123',
+  modeNumStyle: true,
+);
+
+/// Arabic Shift page: harakat, hamza forms and the remaining letters.
+const LayerConfig kArabicShift = LayerConfig(
+  r1: ['\u064E', '\u064B', '\u064F', '\u064C', '\u0650', '\u064D', '\u0652', '\u0651', '«', '»'],
+  r2: ['أ', 'إ', 'آ', 'ء', 'ئ', 'ؤ', 'ة', 'ى', 'ـ'],
+  r3: ['ذ', 'ظ', 'لا', '،', '؟', '.', '!'],
+  shiftText: null,
+  modeLabel: '123',
+  modeNumStyle: true,
+);
+
+const Map<String, String> _arabicPunctuation = {',': '،', ';': '؛', '?': '؟'};
+
+LayerConfig layerConfigFor(
+  KeyboardLayer layer, {
+  bool arabic = false,
+  bool shifted = false,
+}) {
+  final base = kKeyboardLayers[layer]!;
+  if (!arabic) return base;
+  if (layer == KeyboardLayer.abc) return shifted ? kArabicShift : kArabicBase;
+  List<String> localize(List<String> row) =>
+      [for (final c in row) _arabicPunctuation[c] ?? c];
+  return LayerConfig(
+    r1: base.r1,
+    r2: localize(base.r2),
+    r3: localize(base.r3),
+    shiftText: base.shiftText,
+    modeLabel: base.modeLabel == 'ABC' ? 'أبج' : base.modeLabel,
+    modeNumStyle: base.modeNumStyle,
+  );
+}
+
+bool isArabicText(String s) => s.runes.any((r) => r >= 0x0600 && r <= 0x06FF);
+
+/// Harakat are drawn on a tatweel so they are visible on the keycap.
+String keycapLabel(String s) =>
+    s.length == 1 && s.codeUnitAt(0) >= 0x064B && s.codeUnitAt(0) <= 0x0652
+        ? 'ـ$s'
+        : s;
+
 const Map<String, List<String>> kAccentAlternates = {
+  'ا': ['أ', 'إ', 'آ', 'ء'],
+  'ي': ['ى', 'ئ'],
+  'و': ['ؤ'],
+  'ت': ['ة'],
+  'ه': ['ة'],
+  'ل': ['لا', 'لأ', 'لإ', 'لآ'],
+  'د': ['ذ'],
+  'ط': ['ظ'],
+
   'Q': ['1'],
   'W': ['2'],
   'E': ['3', 'è', 'é', 'ê', 'ë', 'ē', 'ė', 'ę'],

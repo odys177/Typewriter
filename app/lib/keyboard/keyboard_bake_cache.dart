@@ -89,6 +89,7 @@ class KeyboardBakeCache {
   bool? _cachedShiftActive;
   bool? _cachedCapsLock;
   String? _cachedActionLabel;
+  bool _arabic = false;
 
   static const double _w = KeyboardMetrics.designWidth;
   static const double _h = KeyboardMetrics.designHeight;
@@ -106,7 +107,14 @@ class KeyboardBakeCache {
     required bool shifted,
     required bool capsLock,
     required String actionLabel,
+    bool arabic = false,
   }) {
+    // Arabic Shift swaps the letters themselves, so every key must be re-baked.
+    final legendsChanged = _arabic != arabic ||
+        (arabic &&
+            layer == KeyboardLayer.abc &&
+            _cachedShiftActive != (shifted || capsLock));
+    _arabic = arabic;
     final effDpr = dpr.clamp(1.0, 3.0);
     final sizeChanged = _bakedSize != size || (_bakedDpr - effDpr).abs() >= 0.01;
     if (sizeChanged || deckImage == null) {
@@ -125,7 +133,7 @@ class KeyboardBakeCache {
     }
 
     final shiftActive = shifted || capsLock;
-    if (_cachedLayer != layer) {
+    if (_cachedLayer != layer || legendsChanged) {
       _bakeAllKeys(layer, shifted, capsLock, actionLabel);
       _cachedLayer = layer;
       _cachedShiftActive = shiftActive;
@@ -1804,7 +1812,11 @@ class KeyboardBakeCache {
     bool pressed = false,
     bool crystal = false,
   }) {
-    final cfg = kKeyboardLayers[layer]!;
+    final cfg = layerConfigFor(
+      layer,
+      arabic: _arabic,
+      shifted: shifted || capsLock,
+    );
     final inkColor = crystal
         ? (def.isRed
             ? const Color(0xFFFCE8EC)
@@ -2009,7 +2021,12 @@ class KeyboardBakeCache {
       return;
     }
 
-    final useSans = isSans || isSansPunct;
+    final isArabicLegend = isArabicText(text);
+    final direction = isArabicLegend ? TextDirection.rtl : TextDirection.ltr;
+    text = keycapLabel(text);
+
+    // Arvo has no Arabic glyphs, so use the system font.
+    final useSans = isSans || isSansPunct || isArabicLegend;
     final fontSize = isSans ? 39.0 : (isSansPunct ? 52.0 : (isNum123 ? 47.0 : 64.0));
     final fontFamily = useSans ? 'sans-serif' : 'Arvo';
     final ty = useSans ? 0.5 : 1.0;
@@ -2024,7 +2041,7 @@ class KeyboardBakeCache {
           color: inkColor,
         ),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: direction,
     )..layout();
 
     final pos = Offset(-fillTp.width / 2, ty - fillTp.height / 2);
@@ -2044,7 +2061,7 @@ class KeyboardBakeCache {
               ..color = const Color(0xE8FFFFFF),
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: direction,
       )..layout();
       haloTp.paint(c, pos);
       haloTp.dispose();

@@ -15,6 +15,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
   final KeyboardLayer layer;
   final bool shifted;
   final bool capsLock;
+  final bool arabic;
   final String actionLabel;
   final MechanismView mechanismView;
 
@@ -25,6 +26,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
     required this.layer,
     required this.shifted,
     required this.capsLock,
+    this.arabic = false,
     this.actionLabel = 'newline',
     this.mechanismView = MechanismView.classic,
   }) : super(repaint: physics);
@@ -114,6 +116,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
       shifted: shifted,
       capsLock: capsLock,
       actionLabel: actionLabel,
+      arabic: arabic,
     );
 
     final scaleX = size.width / _w;
@@ -1247,7 +1250,11 @@ class TypewriterKeyboardPainter extends CustomPainter {
   /// Subtle crisp ASCII etched legend tags centered inside dark plunger anvil discs
   /// or tucked cleanly on pill key anvils so C-rings never slice text in Blueprint mode.
   void _drawBlueprintLegends(Canvas c) {
-    final cfg = kKeyboardLayers[layer]!;
+    final cfg = layerConfigFor(
+      layer,
+      arabic: arabic,
+      shifted: shifted || capsLock,
+    );
     for (final def in kKeyDefs) {
       String label = '';
       if (def.id.startsWith('r1_')) {
@@ -1292,7 +1299,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
 
       final tp = TextPainter(
         text: TextSpan(
-          text: label,
+          text: keycapLabel(label),
           style: TextStyle(
             fontFamily: isSpecial ? 'sans-serif' : 'Arvo',
             fontSize: (!def.pill && def.special != KeySpecial.emoji) ? 15.0 : 12.0,
@@ -1301,7 +1308,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
             color: color,
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: isArabicText(label) ? TextDirection.rtl : TextDirection.ltr,
       )..layout();
 
       late final Offset tagOffset;
@@ -1420,6 +1427,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
         oldDelegate.layer != layer ||
         oldDelegate.shifted != shifted ||
         oldDelegate.capsLock != capsLock ||
+        oldDelegate.arabic != arabic ||
         oldDelegate.actionLabel != actionLabel ||
         oldDelegate.mechanismView != mechanismView ||
         oldDelegate.physics != physics;

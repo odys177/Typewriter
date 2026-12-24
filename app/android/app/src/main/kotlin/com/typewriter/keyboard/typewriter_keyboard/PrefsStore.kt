@@ -16,6 +16,7 @@ object PrefsStore {
     const val KEY_DOUBLE_SPACE_PERIOD = "doubleSpacePeriod"
     const val KEY_SLOW_MO = "slowMo"
     const val KEY_MECHANISM_VIEW = "mechanismView"
+    const val KEY_LANGUAGE = "keyboardLanguage"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -32,7 +33,8 @@ object PrefsStore {
             KEY_SPACEBAR_TRACKPAD to p.getBoolean(KEY_SPACEBAR_TRACKPAD, true),
             KEY_DOUBLE_SPACE_PERIOD to p.getBoolean(KEY_DOUBLE_SPACE_PERIOD, true),
             KEY_SLOW_MO to p.getBoolean(KEY_SLOW_MO, false),
-            KEY_MECHANISM_VIEW to p.getInt(KEY_MECHANISM_VIEW, 0)
+            KEY_MECHANISM_VIEW to p.getInt(KEY_MECHANISM_VIEW, 0),
+            KEY_LANGUAGE to (p.getString(KEY_LANGUAGE, "en") ?: "en")
         )
     }
 

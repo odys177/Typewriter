@@ -12,6 +12,7 @@ class KeyboardPreferences {
   final bool doubleSpacePeriod;
   final bool slowMo;
   final int mechanismView; // 0: classic, 1: crystal, 2: blueprint
+  final String keyboardLanguage; // 'en' | 'ar'
 
   const KeyboardPreferences({
     this.soundEnabled = true,
@@ -24,7 +25,10 @@ class KeyboardPreferences {
     this.doubleSpacePeriod = true,
     this.slowMo = false,
     this.mechanismView = 0,
+    this.keyboardLanguage = 'en',
   });
+
+  bool get isArabic => keyboardLanguage == 'ar';
 
   MechanismView get viewMode => MechanismView.values[mechanismView.clamp(0, 2)];
 
@@ -40,6 +44,7 @@ class KeyboardPreferences {
       doubleSpacePeriod: (map['doubleSpacePeriod'] as bool?) ?? true,
       slowMo: (map['slowMo'] as bool?) ?? false,
       mechanismView: ((map['mechanismView'] as int?) ?? 0).clamp(0, 2),
+      keyboardLanguage: (map['keyboardLanguage'] as String?) ?? 'en',
     );
   }
 
@@ -54,6 +59,7 @@ class KeyboardPreferences {
     bool? doubleSpacePeriod,
     bool? slowMo,
     int? mechanismView,
+    String? keyboardLanguage,
   }) {
     return KeyboardPreferences(
       soundEnabled: soundEnabled ?? this.soundEnabled,
@@ -66,6 +72,7 @@ class KeyboardPreferences {
       doubleSpacePeriod: doubleSpacePeriod ?? this.doubleSpacePeriod,
       slowMo: slowMo ?? this.slowMo,
       mechanismView: mechanismView ?? this.mechanismView,
+      keyboardLanguage: keyboardLanguage ?? this.keyboardLanguage,
     );
   }
 }

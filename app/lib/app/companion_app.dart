@@ -336,6 +336,23 @@ class _CompanionHomeScreenState extends State<CompanionHomeScreen>
       ),
       child: Column(
         children: [
+          ListTile(
+            title: const Text('Keyboard Language / لغة الكيبورد'),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'en', label: Text('English')),
+                  ButtonSegment(value: 'ar', label: Text('العربية')),
+                ],
+                selected: {_prefs.keyboardLanguage},
+                onSelectionChanged: (sel) {
+                  final v = sel.first;
+                  _setPref('keyboardLanguage', v, _prefs.copyWith(keyboardLanguage: v));
+                },
+              ),
+            ),
+          ),
           SwitchListTile(
             title: const Text('Mechanical Typewriter Audio'),
             subtitle: const Text('Ribbon strike clack + brass carriage bell'),

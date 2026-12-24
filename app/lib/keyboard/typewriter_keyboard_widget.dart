@@ -165,7 +165,9 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   void didUpdateWidget(covariant TypewriterKeyboardWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialPreferences != widget.initialPreferences) {
+      final previous = _prefs.keyboardLanguage;
       _prefs = widget.initialPreferences;
+      _resetShiftIfLanguageChanged(previous);
       _physics.slowMo = _prefs.slowMo;
       _refreshPredictions();
     }
@@ -195,7 +197,9 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   void updatePreferences(KeyboardPreferences prefs) {
     if (!mounted) return;
     setState(() {
+      final previous = _prefs.keyboardLanguage;
       _prefs = prefs;
+      _resetShiftIfLanguageChanged(previous);
       _physics.slowMo = prefs.slowMo;
     });
     _refreshPredictions();
@@ -212,7 +216,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
     _refreshPredictions();
 
     final prevShifted = _shifted;
-    if (_prefs.autoCaps && !_capsLock && _layer == KeyboardLayer.abc) {
+    if (_autoCaps && !_capsLock && _layer == KeyboardLayer.abc) {
       _shifted = ctx.shouldCapitalize;
     }
 
@@ -233,8 +237,23 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
     }
   }
 
+  /// Arabic has no letter case, and Shift selects a different page there.
+  bool get _autoCaps => _prefs.autoCaps && !_prefs.isArabic;
+
+  /// Drops Shift / Caps Lock when the keyboard language changes.
+  void _resetShiftIfLanguageChanged(String previous) {
+    if (previous == _prefs.keyboardLanguage) return;
+    _shifted = false;
+    _capsLock = false;
+    _lastShiftTap = null;
+    _lastAutoCorrectRaw = null;
+    _lastAutoCorrectReplaced = null;
+    _applyAutoCapsIfNeeded();
+  }
+
   PredictionResult _computePredictions() {
-    if (_editorCtx.noSuggestions) {
+    // The bundled dictionary is English only.
+    if (_editorCtx.noSuggestions || _prefs.isArabic) {
       return const PredictionResult(items: ['', '', ''], highlightIndex: -1);
     }
     return PredictionEngine.predict(
@@ -257,6 +276,14 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
 
   void _applyShadowBackspace(int count) {
     if (_shadowBeforeCursor.isEmpty) return;
+    // Native backspace removes one code point, so a haraka goes on its own.
+    if (isArabicText(_shadowBeforeCursor)) {
+      final runes = _shadowBeforeCursor.runes.toList();
+      final keepRunes = (runes.length - count).clamp(0, runes.length);
+      _shadowBeforeCursor = String.fromCharCodes(runes.take(keepRunes));
+      _refreshPredictions();
+      return;
+    }
     final chars = _shadowBeforeCursor.characters;
     final keep = (chars.length - count).clamp(0, chars.length);
     _shadowBeforeCursor = chars.take(keep).toString();
@@ -287,7 +314,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   }
 
   void _applyAutoCapsIfNeeded() {
-    if (!_prefs.autoCaps || _capsLock) return;
+    if (!_autoCaps || _capsLock) return;
     if (_layer != KeyboardLayer.abc) return;
     _shifted = _editorCtx.shouldCapitalize;
   }
@@ -366,7 +393,11 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   }
 
   String _resolveKeyChar(String id) {
-    final cfg = kKeyboardLayers[_layer]!;
+    final cfg = layerConfigFor(
+      _layer,
+      arabic: _prefs.isArabic,
+      shifted: _shifted || _capsLock,
+    );
     String ch = '';
     if (id.startsWith('r1_')) {
       ch = cfg.r1[int.parse(id.substring(3))];
@@ -406,7 +437,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       _lastCommitWasPredictionSpace = false;
       _applyShadowBackspace(1);
       _dispatchKeyAction(action: 'backspace', count: 1, sound: 'backspace');
-      if (_prefs.autoCaps && !_capsLock && _layer == KeyboardLayer.abc) {
+      if (_autoCaps && !_capsLock && _layer == KeyboardLayer.abc) {
         final nextCap = _shadowBeforeCursor.isEmpty ||
             RegExp(r'[.!?]\s+$|\n$').hasMatch(_shadowBeforeCursor);
         if (nextCap != _shifted) {
@@ -421,7 +452,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       _lastCommitWasPredictionSpace = false;
       _applyShadowCommit('\n');
       _dispatchKeyAction(action: 'return', sound: 'return', heavy: true);
-      if (_prefs.autoCaps && !_capsLock && _layer == KeyboardLayer.abc && !_shifted) {
+      if (_autoCaps && !_capsLock && _layer == KeyboardLayer.abc && !_shifted) {
         setState(() => _shifted = true);
       }
       return;
@@ -504,7 +535,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
         now.difference(_lastSpaceTap!).inMilliseconds < 340 &&
         _shadowBeforeCursor.length >= 2 &&
         _shadowBeforeCursor.endsWith(' ') &&
-        RegExp(r'[A-Za-z0-9]$')
+        RegExp(r'[A-Za-z0-9\u0621-\u0669]$')
             .hasMatch(_shadowBeforeCursor.substring(0, _shadowBeforeCursor.length - 1))) {
       _lastAutoCorrectRaw = null;
       _lastAutoCorrectReplaced = null;
@@ -515,7 +546,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       unawaited(widget.bridge.commitText('. '));
       _lastSpaceTap = null;
       _spaceInsertedProvisional = false;
-      if (_prefs.autoCaps && !_capsLock && _layer == KeyboardLayer.abc && !_shifted) {
+      if (_autoCaps && !_capsLock && _layer == KeyboardLayer.abc && !_shifted) {
         setState(() => _shifted = true);
       }
       return;
@@ -589,6 +620,8 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       _backspaceDidSwipe = false;
     }
 
+    // Read the key before one-shot Shift is released by the key press.
+    final pressedChar = _resolveKeyChar(id);
     _executeKeyAction(id);
 
     _longPressTimers[e.pointer]?.cancel();
@@ -622,7 +655,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
         });
       });
     } else {
-      final rawCh = _resolveKeyChar(id);
+      final rawCh = pressedChar;
       final alts = kAccentAlternates[rawCh.toUpperCase()] ?? kAccentAlternates[rawCh];
       if (alts != null && alts.isNotEmpty) {
         final keyDef = kKeyDefs.firstWhere((k) => k.id == id);
@@ -812,7 +845,9 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
 
   Future<void> _updatePref(String key, Object value, KeyboardPreferences updated) async {
     setState(() {
+      final previous = _prefs.keyboardLanguage;
       _prefs = updated;
+      _resetShiftIfLanguageChanged(previous);
       _physics.slowMo = updated.slowMo;
     });
     _refreshPredictions();
@@ -877,6 +912,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                           devicePixelRatio: dpr,
                           layer: _layer,
                           shifted: _shifted,
+                          arabic: _prefs.isArabic,
                           capsLock: _capsLock,
                           actionLabel: _editorCtx.actionLabel,
                           mechanismView: _prefs.viewMode,
@@ -1498,6 +1534,23 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                 mainAxisSpacing: 12 * sy,
                 crossAxisSpacing: 16 * u,
                 children: [
+                  _quickTile(
+                    u,
+                    sy,
+                    icon: Icons.translate_rounded,
+                    title: 'اللغة / Language',
+                    subtitle: _prefs.isArabic ? 'العربية' : 'English',
+                    active: _prefs.isArabic,
+                    onTap: () {
+                      final next = _prefs.isArabic ? 'en' : 'ar';
+                      _updatePref(
+                        'keyboardLanguage',
+                        next,
+                        _prefs.copyWith(keyboardLanguage: next),
+                      );
+                      setState(() => _quickMenuOpen = false);
+                    },
+                  ),
                   _quickTile(
                     u,
                     sy,
