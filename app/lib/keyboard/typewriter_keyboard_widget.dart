@@ -403,9 +403,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       shifted: _shifted || _capsLock,
     );
     String ch = '';
-    if (id.startsWith('n_')) {
-      return numberKeyDigit(kNumberKeyDefs[int.parse(id.substring(2))]);
-    } else if (id.startsWith('r1_')) {
+    if (id.startsWith('r1_')) {
       ch = cfg.r1[int.parse(id.substring(3))];
     } else if (id.startsWith('r2_')) {
       ch = cfg.r2[int.parse(id.substring(3))];
@@ -694,7 +692,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       final rawCh = pressedChar;
       final alts = kAccentAlternates[rawCh.toUpperCase()] ?? kAccentAlternates[rawCh];
       if (alts != null && alts.isNotEmpty) {
-        final keyDef = kAllKeyDefs.firstWhere((k) => k.id == id);
+        final keyDef = kKeyDefs.firstWhere((k) => k.id == id);
         _longPressTimers[e.pointer] = Timer(const Duration(milliseconds: 380), () {
           if (!_pointerToKey.containsKey(e.pointer) || !mounted) return;
           final formatted = alts.map((a) {

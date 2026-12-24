@@ -302,22 +302,3 @@ const List<KeyDef> kKeyDefs = [
   KeyDef(id: 'space', row: 3, col: 2, x: 656, y: 804, w: 616, h: 114, bars: ['SPACE'], special: KeySpecial.space, pill: true, heavy: true),
   KeyDef(id: 'return', row: 3, col: 3, x: 1136, y: 804, w: 298, h: 114, bars: ['R1', 'R0'], special: KeySpecial.returnKey, pill: true, heavy: true),
 ];
-
-/// Number row above the letters, built like the letter keys.
-const List<KeyDef> kNumberKeyDefs = [
-  KeyDef(id: 'n_0', row: 0, col: 0, x: 88, y: 222, w: 116, h: 116, bars: ['L0']),
-  KeyDef(id: 'n_1', row: 0, col: 1, x: 215, y: 222, w: 116, h: 116, bars: ['L1', 0]),
-  KeyDef(id: 'n_2', row: 0, col: 2, x: 342, y: 222, w: 116, h: 116, bars: [1, 2]),
-  KeyDef(id: 'n_3', row: 0, col: 3, x: 469, y: 222, w: 116, h: 116, bars: [4]),
-  KeyDef(id: 'n_4', row: 0, col: 4, x: 596, y: 222, w: 116, h: 116, bars: [7]),
-  KeyDef(id: 'n_5', row: 0, col: 5, x: 724, y: 222, w: 116, h: 116, bars: [9, 10]),
-  KeyDef(id: 'n_6', row: 0, col: 6, x: 851, y: 222, w: 116, h: 116, bars: [12]),
-  KeyDef(id: 'n_7', row: 0, col: 7, x: 978, y: 222, w: 116, h: 116, bars: [14, 15]),
-  KeyDef(id: 'n_8', row: 0, col: 8, x: 1106, y: 222, w: 116, h: 116, bars: [16, 'R1']),
-  KeyDef(id: 'n_9', row: 0, col: 9, x: 1233, y: 222, w: 116, h: 116, bars: ['R0']),
-];
-
-/// Digit printed on a number-row key: 1..9 then 0.
-String numberKeyDigit(KeyDef def) => '${(def.col + 1) % 10}';
-
-const List<KeyDef> kAllKeyDefs = [...kNumberKeyDefs, ...kKeyDefs];

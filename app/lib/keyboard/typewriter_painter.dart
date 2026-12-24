@@ -1225,7 +1225,7 @@ class TypewriterKeyboardPainter extends CustomPainter {
 
     final activeKeys = <KeyDef>[];
     final restingKeys = <KeyDef>[];
-    for (final def in kAllKeyDefs) {
+    for (final def in kKeyDefs) {
       final p = physics.keys[def.id]?.p ?? 0.0;
       if (p > 0.002) {
         activeKeys.add(def);
@@ -1255,11 +1255,9 @@ class TypewriterKeyboardPainter extends CustomPainter {
       arabic: arabic,
       shifted: shifted || capsLock,
     );
-    for (final def in kAllKeyDefs) {
+    for (final def in kKeyDefs) {
       String label = '';
-      if (def.id.startsWith('n_')) {
-        label = numberKeyDigit(def);
-      } else if (def.id.startsWith('r1_')) {
+      if (def.id.startsWith('r1_')) {
         label = cfg.r1[def.col];
       } else if (def.id.startsWith('r2_')) {
         label = cfg.r2[def.col];

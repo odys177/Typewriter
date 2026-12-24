@@ -29,7 +29,7 @@ class BarPhysState {
 /// critically-damped steel bar follow-through, and sympathetic adjacent bar tremor.
 class KeyboardPhysicsController extends ChangeNotifier {
   final Map<String, KeyPhysState> keys = {
-    for (final def in kAllKeyDefs) def.id: KeyPhysState(def),
+    for (final def in kKeyDefs) def.id: KeyPhysState(def),
   };
 
   final Map<Object, BarPhysState> bars = {
@@ -270,7 +270,7 @@ class KeyboardPhysicsController extends ChangeNotifier {
     String? bestId;
     double bestDistSq = double.infinity;
 
-    for (final def in kAllKeyDefs) {
+    for (final def in kKeyDefs) {
       if (def.hitRect.contains(designPos)) {
         final dx = designPos.dx - def.x;
         final dy = designPos.dy - def.y;
@@ -285,7 +285,7 @@ class KeyboardPhysicsController extends ChangeNotifier {
 
     // Voronoi fallback inside the active keybed area so gap taps never drop
     if (designPos.dy >= 230.0 && designPos.dy <= 955.0) {
-      for (final def in kAllKeyDefs) {
+      for (final def in kKeyDefs) {
         final clampedX = designPos.dx.clamp(def.x - def.w * 0.35, def.x + def.w * 0.35);
         final dx = designPos.dx - clampedX;
         final dy = designPos.dy - def.y;
