@@ -34,6 +34,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -42,7 +43,7 @@ class TypewriterInputMethodService : InputMethodService() {
         private const val CHANNEL_NAME = "com.typewriter.keyboard/ime"
         private const val KEYBOARD_ASPECT_RATIO = 1040.0 / 1320.0
         private const val PREFS_NAME = "typewriter_keyboard_prefs"
-        private const val MAX_CLIPBOARD_ITEMS = 15
+        private const val CLIPBOARD_FILE = "clipboard_history.json"
         private const val MAX_CLIPBOARD_TEXT_LENGTH = 4000
     }
 
@@ -52,7 +53,7 @@ class TypewriterInputMethodService : InputMethodService() {
     private var methodChannel: MethodChannel? = null
     private var soundEngine: SoundAndHapticsEngine? = null
     private var clipboardManager: ClipboardManager? = null
-    private val clipboardHistory = mutableListOf<String>()
+    private lateinit var clipboardStore: ClipboardStore
     private var sharedPrefs: SharedPreferences? = null
     private var prefsListenerRegistered = false
     private var clipListenerRegistered = false
@@ -61,7 +62,7 @@ class TypewriterInputMethodService : InputMethodService() {
     private var navBottomPx = 0
 
     private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
-        captureCurrentPrimaryClip()
+        captureCurrentPrimaryClip(isNewCopy = true)
     }
 
     private val prefsChangedListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -110,13 +111,15 @@ class TypewriterInputMethodService : InputMethodService() {
         }
         voiceReceiverRegistered = true
 
+        // noBackupFilesDir keeps copied text out of cloud backups.
+        clipboardStore = ClipboardStore(File(noBackupFilesDir, CLIPBOARD_FILE))
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         try {
             clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
             clipListenerRegistered = true
         } catch (_: Exception) {
         }
-        captureCurrentPrimaryClip()
+        captureCurrentPrimaryClip(isNewCopy = false)
 
         sharedPrefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also {
             it.registerOnSharedPreferenceChangeListener(prefsChangedListener)
@@ -465,14 +468,22 @@ class TypewriterInputMethodService : InputMethodService() {
                 result.success(true)
             }
             "getClipboardItems" -> {
-                captureCurrentPrimaryClip()
-                val items = synchronized(clipboardHistory) { ArrayList(clipboardHistory) }
-                result.success(items)
+                captureCurrentPrimaryClip(isNewCopy = false)
+                result.success(clipboardStore.items().map { mapOf("text" to it.text, "pinned" to it.pinned) })
             }
             "clearClipboardItems" -> {
-                synchronized(clipboardHistory) {
-                    clipboardHistory.clear()
-                }
+                clipboardStore.clearUnpinned()
+                result.success(true)
+            }
+            "deleteClipboardItem" -> {
+                clipboardStore.delete(call.argument<String>("text") ?: "")
+                result.success(true)
+            }
+            "setClipboardItemPinned" -> {
+                clipboardStore.setPinned(
+                    call.argument<String>("text") ?: "",
+                    call.argument<Boolean>("pinned") ?: false
+                )
                 result.success(true)
             }
             "replaceCurrentWord" -> {
@@ -634,7 +645,7 @@ class TypewriterInputMethodService : InputMethodService() {
         if (pushContext) pushEditorContext()
     }
 
-    private fun captureCurrentPrimaryClip() {
+    private fun captureCurrentPrimaryClip(isNewCopy: Boolean) {
         val cm = clipboardManager ?: return
         try {
             val clip = cm.primaryClip ?: return
@@ -651,13 +662,12 @@ class TypewriterInputMethodService : InputMethodService() {
             } else {
                 raw
             }
-            synchronized(clipboardHistory) {
-                clipboardHistory.remove(normalized)
-                clipboardHistory.add(0, normalized)
-                while (clipboardHistory.size > MAX_CLIPBOARD_ITEMS) {
-                    clipboardHistory.removeAt(clipboardHistory.lastIndex)
-                }
+            val copiedAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                clip.description?.timestamp ?: 0L
+            } else {
+                0L
             }
+            clipboardStore.add(normalized, "$copiedAt:${normalized.hashCode()}", isNewCopy)
         } catch (_: Exception) {
             // Android 10+ restricts clipboard reads without focus; fail safely.
         }

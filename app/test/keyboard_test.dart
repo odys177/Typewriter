@@ -9,7 +9,10 @@ import 'package:typewriter_keyboard/keyboard/typewriter_keyboard_widget.dart';
 
 class _TestBridge implements ClipboardCapableBridge {
   final TextEditingController controller;
-  List<String> clips = ['Hello from clipboard', '482910'];
+  List<ClipboardEntry> clips = [
+    const ClipboardEntry('Hello from clipboard'),
+    const ClipboardEntry('482910'),
+  ];
   int deleteWordCalls = 0;
 
   _TestBridge(this.controller);
@@ -81,10 +84,21 @@ class _TestBridge implements ClipboardCapableBridge {
   }
 
   @override
-  Future<List<String>> getClipboardItems() async => List.of(clips);
+  Future<List<ClipboardEntry>> getClipboardItems() async =>
+      [...clips.where((e) => e.pinned), ...clips.where((e) => !e.pinned)];
 
   @override
-  Future<void> clearClipboardItems() async => clips.clear();
+  Future<void> clearClipboardItems() async => clips.removeWhere((e) => !e.pinned);
+
+  @override
+  Future<void> deleteClipboardItem(String text) async =>
+      clips.removeWhere((e) => e.text == text);
+
+  @override
+  Future<void> setClipboardItemPinned(String text, bool pinned) async {
+    final i = clips.indexWhere((e) => e.text == text);
+    if (i >= 0) clips[i] = ClipboardEntry(text, pinned: pinned);
+  }
 
   @override
   Future<void> pasteText({String? text}) async {
@@ -356,6 +370,72 @@ void main() {
       await tester.tap(find.text('Hearts'));
       await tester.pump();
       expect(find.text('❤️'), findsOneWidget);
+    });
+
+    testWidgets('Clipboard key opens the panel; clips can be pinned, deleted and cleared', (tester) async {
+      final controller = TextEditingController();
+      final bridge = _TestBridge(controller);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 396,
+              height: 396 * KeyboardMetrics.aspectRatio,
+              child: TypewriterKeyboardWidget(
+                bridge: bridge,
+                initialPreferences: const KeyboardPreferences(soundEnabled: false, hapticsLevel: 0),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('clipboard-key')));
+      await tester.pumpAndSettle();
+      expect(find.text('Clipboard History'), findsOneWidget);
+
+      await tester.longPress(find.text('482910'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pin'));
+      await tester.pumpAndSettle();
+      expect(bridge.clips.firstWhere((e) => e.text == '482910').pinned, isTrue);
+
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(bridge.clips.map((e) => e.text), ['482910']);
+
+      await tester.longPress(find.text('482910'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(bridge.clips, isEmpty);
+      expect(find.text('Copied text clips will appear here'), findsOneWidget);
+    });
+
+    testWidgets('Emoji key opens and closes the emoji drawer', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 396,
+              height: 396 * KeyboardMetrics.aspectRatio,
+              child: TypewriterKeyboardWidget(
+                bridge: _TestBridge(TextEditingController()),
+                initialPreferences: const KeyboardPreferences(soundEnabled: false, hapticsLevel: 0),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('emoji-key')));
+      await tester.pumpAndSettle();
+      expect(find.text('Faces'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('emoji-key')));
+      await tester.pumpAndSettle();
+      expect(find.text('Faces'), findsNothing);
     });
 
     testWidgets('Companion app renders streamlined IME setup, test box, and settings', (tester) async {

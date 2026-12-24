@@ -106,6 +106,13 @@ class EditorContextState {
   }
 }
 
+class ClipboardEntry {
+  final String text;
+  final bool pinned;
+
+  const ClipboardEntry(this.text, {this.pinned = false});
+}
+
 abstract class KeyboardBridge {
   Future<void> keyAction({
     required String action, // 'commit' | 'replaceWord' | 'backspace' | 'deleteWord' | 'moveCursor' | 'return' | 'feedbackOnly'
@@ -135,8 +142,13 @@ abstract class KeyboardBridge {
 }
 
 abstract interface class ClipboardCapableBridge implements KeyboardBridge {
-  Future<List<String>> getClipboardItems();
+  /// Pinned entries first, then the most recent copies.
+  Future<List<ClipboardEntry>> getClipboardItems();
+
+  /// Removes every entry that is not pinned.
   Future<void> clearClipboardItems();
+  Future<void> deleteClipboardItem(String text);
+  Future<void> setClipboardItemPinned(String text, bool pinned);
   Future<void> pasteText({String? text});
   Future<void> selectAll();
 }
@@ -244,10 +256,16 @@ class AndroidImeBridge implements KeyboardBridge, ClipboardCapableBridge {
       _channel.invokeMethod('setPreference', {'key': key, 'value': value});
 
   @override
-  Future<List<String>> getClipboardItems() async {
+  Future<List<ClipboardEntry>> getClipboardItems() async {
     try {
-      final list = await _channel.invokeListMethod<String>('getClipboardItems');
-      return list ?? const [];
+      final list = await _channel.invokeListMethod<Map<dynamic, dynamic>>('getClipboardItems');
+      return [
+        for (final m in list ?? const <Map<dynamic, dynamic>>[])
+          ClipboardEntry(
+            (m['text'] as String?) ?? '',
+            pinned: (m['pinned'] as bool?) ?? false,
+          ),
+      ];
     } catch (_) {
       return const [];
     }
@@ -257,6 +275,20 @@ class AndroidImeBridge implements KeyboardBridge, ClipboardCapableBridge {
   Future<void> clearClipboardItems() async {
     try {
       await _channel.invokeMethod('clearClipboardItems');
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> deleteClipboardItem(String text) async {
+    try {
+      await _channel.invokeMethod('deleteClipboardItem', {'text': text});
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> setClipboardItemPinned(String text, bool pinned) async {
+    try {
+      await _channel.invokeMethod('setClipboardItemPinned', {'text': text, 'pinned': pinned});
     } catch (_) {}
   }
 
