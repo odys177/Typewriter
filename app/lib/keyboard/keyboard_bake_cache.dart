@@ -259,7 +259,7 @@ class KeyboardBakeCache {
     );
 
     // 3. Rich directional down-right studio cast shadows + tight contact occlusion under all 32 keycaps
-    for (final def in kKeyDefs) {
+    for (final def in kAllKeyDefs) {
       final sx0 = def.x - def.w * 0.46;
       final sy0 = def.y - def.h * 0.42 + 12.0;
       final rrect = RRect.fromRectAndRadius(
@@ -1328,7 +1328,7 @@ class KeyboardBakeCache {
     }
     _keySprites.clear();
 
-    for (final def in kKeyDefs) {
+    for (final def in kAllKeyDefs) {
       _keySprites[def.id] = _bakeSingleKey(def, layer, shifted, capsLock, actionLabel);
     }
   }
@@ -2001,7 +2001,9 @@ class KeyboardBakeCache {
     bool isSansPunct = false;
     bool isNum123 = false;
 
-    if (def.id.startsWith('r1_')) {
+    if (def.id.startsWith('n_')) {
+      text = numberKeyDigit(def);
+    } else if (def.id.startsWith('r1_')) {
       text = cfg.r1[def.col];
     } else if (def.id.startsWith('r2_')) {
       text = cfg.r2[def.col];

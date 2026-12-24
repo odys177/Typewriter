@@ -403,7 +403,9 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       shifted: _shifted || _capsLock,
     );
     String ch = '';
-    if (id.startsWith('r1_')) {
+    if (id.startsWith('n_')) {
+      return numberKeyDigit(kNumberKeyDefs[int.parse(id.substring(2))]);
+    } else if (id.startsWith('r1_')) {
       ch = cfg.r1[int.parse(id.substring(3))];
     } else if (id.startsWith('r2_')) {
       ch = cfg.r2[int.parse(id.substring(3))];
@@ -550,14 +552,6 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
     });
   }
 
-  void _commitDigit(String digit) {
-    _lastAutoCorrectRaw = null;
-    _lastAutoCorrectReplaced = null;
-    _lastCommitWasPredictionSpace = false;
-    _applyShadowCommit(digit);
-    _dispatchKeyAction(action: 'commit', text: digit);
-  }
-
   void _commitSpaceInstant() {
     final now = DateTime.now();
     if (_prefs.doubleSpacePeriod &&
@@ -700,7 +694,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       final rawCh = pressedChar;
       final alts = kAccentAlternates[rawCh.toUpperCase()] ?? kAccentAlternates[rawCh];
       if (alts != null && alts.isNotEmpty) {
-        final keyDef = kKeyDefs.firstWhere((k) => k.id == id);
+        final keyDef = kAllKeyDefs.firstWhere((k) => k.id == id);
         _longPressTimers[e.pointer] = Timer(const Duration(milliseconds: 380), () {
           if (!_pointerToKey.containsKey(e.pointer) || !mounted) return;
           final formatted = alts.map((a) {
@@ -1034,20 +1028,6 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                     ),
                   ),
                 ),
-
-                // Number row (Western digits), aligned with the first letter row
-                for (var i = 0; i < 10; i++)
-                  Positioned(
-                    left: (kKeyDefs[i].x - 56) * u,
-                    top: 150 * sy,
-                    width: 112 * u,
-                    height: 138 * sy,
-                    child: _NumberKey(
-                      digit: '${(i + 1) % 10}',
-                      u: u,
-                      onPressed: _commitDigit,
-                    ),
-                  ),
 
                 // Accent Popover Overlay
                 if (_accentOwnerKeyId != null && _accentOptions.isNotEmpty)
@@ -1830,56 +1810,6 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NumberKey extends StatefulWidget {
-  final String digit;
-  final double u;
-  final ValueChanged<String> onPressed;
-
-  const _NumberKey({required this.digit, required this.u, required this.onPressed});
-
-  @override
-  State<_NumberKey> createState() => _NumberKeyState();
-}
-
-class _NumberKeyState extends State<_NumberKey> {
-  bool _down = false;
-
-  void _setDown(bool value) {
-    if (mounted) setState(() => _down = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final u = widget.u;
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _setDown(true);
-        widget.onPressed(widget.digit);
-      },
-      onPointerUp: (_) => _setDown(false),
-      onPointerCancel: (_) => _setDown(false),
-      child: Container(
-        margin: EdgeInsets.only(top: _down ? 6 * u : 0, bottom: _down ? 0 : 6 * u),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: _down ? const Color(0xFFD5D7E2) : const Color(0xFFF3F4F9),
-          borderRadius: BorderRadius.circular(34 * u),
-          border: Border.all(color: const Color(0xFF565A64), width: 4 * u),
-        ),
-        child: Text(
-          widget.digit,
-          style: TextStyle(
-            fontFamily: 'Arvo',
-            fontSize: 58 * u,
-            color: const Color(0xFF1F2228),
-          ),
         ),
       ),
     );
