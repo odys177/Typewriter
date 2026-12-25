@@ -302,3 +302,11 @@ const List<KeyDef> kKeyDefs = [
   KeyDef(id: 'space', row: 3, col: 2, x: 656, y: 804, w: 616, h: 114, bars: ['SPACE'], special: KeySpecial.space, pill: true, heavy: true),
   KeyDef(id: 'return', row: 3, col: 3, x: 1136, y: 804, w: 298, h: 114, bars: ['R1', 'R0'], special: KeySpecial.returnKey, pill: true, heavy: true),
 ];
+
+/// Toolbar keys (emoji and clipboard), built like the letter keys.
+const List<KeyDef> kToolKeyDefs = [
+  KeyDef(id: 't_emoji', row: 0, col: 0, x: 88, y: 222, w: 116, h: 116, bars: ['L0']),
+  KeyDef(id: 't_clip', row: 0, col: 1, x: 215, y: 222, w: 116, h: 116, bars: ['L1', 0]),
+];
+
+const List<KeyDef> kAllKeyDefs = [...kToolKeyDefs, ...kKeyDefs];

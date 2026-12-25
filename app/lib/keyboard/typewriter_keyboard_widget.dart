@@ -50,8 +50,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   bool _emojiOpen = false;
   bool _quickMenuOpen = false;
   bool _clipboardOpen = false;
-  List<ClipboardEntry> _clipboardItems = const [];
-  String? _clipboardSelected; // long-pressed card showing pin / delete
+  List<String> _clipboardItems = const [];
   int _emojiCategoryIndex = 1; // 0: Recent, 1: Faces, 2: Hands, 3: Hearts, 4: Nature, 5: Objects
   final List<String> _recentEmojis = [];
   Timer? _emojiBkspTimer;
@@ -78,6 +77,8 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   String? _chordKeyId;
   KeyboardLayer? _chordOriginLayer;
   String? _chordHoverKeyId;
+
+  bool _dark = false;
 
   // Language key: tap switches language, long-press opens emoji
   int? _langPointerId;
@@ -496,6 +497,25 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       });
       return;
     }
+    if (id == 't_emoji') {
+      if (_emojiOpen) {
+        setState(() => _emojiOpen = false);
+      } else {
+        _openEmojiDrawer();
+      }
+      return;
+    }
+
+    if (id == 't_clip') {
+      _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
+      if (_clipboardOpen) {
+        setState(() => _clipboardOpen = false);
+      } else {
+        unawaited(_openClipboard());
+      }
+      return;
+    }
+
     if (id == 'emoji') {
       _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
       if (_emojiOpen) {
@@ -548,6 +568,20 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       if (_recentEmojis.isNotEmpty && _emojiCategoryIndex == 1) {
         _emojiCategoryIndex = 0;
       }
+    });
+  }
+
+  Future<void> _openClipboard() async {
+    final b = widget.bridge;
+    final clips = b is ClipboardCapableBridge
+        ? await b.getClipboardItems()
+        : const <String>[];
+    if (!mounted) return;
+    setState(() {
+      _clipboardItems = clips;
+      _quickMenuOpen = false;
+      _emojiOpen = false;
+      _clipboardOpen = true;
     });
   }
 
@@ -693,7 +727,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
       final rawCh = pressedChar;
       final alts = kAccentAlternates[rawCh.toUpperCase()] ?? kAccentAlternates[rawCh];
       if (alts != null && alts.isNotEmpty) {
-        final keyDef = kKeyDefs.firstWhere((k) => k.id == id);
+        final keyDef = kAllKeyDefs.firstWhere((k) => k.id == id);
         _longPressTimers[e.pointer] = Timer(const Duration(milliseconds: 380), () {
           if (!_pointerToKey.containsKey(e.pointer) || !mounted) return;
           final formatted = alts.map((a) {
@@ -913,7 +947,12 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
-    return LayoutBuilder(
+    // Following the phone needs a rebuild whenever its brightness changes.
+    final phoneDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    _dark = _prefs.themeMode == 'dark' ||
+        (_prefs.themeMode == 'system' && phoneDark);
+
+    final keyboard = LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight.isFinite && constraints.maxHeight > 0
@@ -997,36 +1036,6 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                             ),
                           ),
                         ),
-                        _TypewriterToolKey(
-                          key: const ValueKey('clipboard-key'),
-                          diameter: 100 * (u < sy ? u : sy),
-                          icon: Icons.content_paste_rounded,
-                          active: _clipboardOpen,
-                          semanticLabel: _prefs.isArabic ? 'الحافظة' : 'Clipboard',
-                          onTap: () {
-                            if (_clipboardOpen) {
-                              _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
-                              setState(() => _clipboardOpen = false);
-                            } else {
-                              unawaited(_openClipboard());
-                            }
-                          },
-                        ),
-                        _TypewriterToolKey(
-                          key: const ValueKey('emoji-key'),
-                          diameter: 100 * (u < sy ? u : sy),
-                          icon: Icons.emoji_emotions_outlined,
-                          active: _emojiOpen,
-                          semanticLabel: _prefs.isArabic ? 'إيموجي' : 'Emoji',
-                          onTap: () {
-                            if (_emojiOpen) {
-                              _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
-                              setState(() => _emojiOpen = false);
-                            } else {
-                              _openEmojiDrawer();
-                            }
-                          },
-                        ),
                         _buildPredDivider(u, sy),
                         Expanded(
                           child: ValueListenableBuilder<PredictionResult>(
@@ -1075,6 +1084,12 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
           ),
         );
       },
+    );
+
+    // Always wrapped, so switching theme keeps the keyboard's state.
+    return ColorFiltered(
+      colorFilter: _dark ? _darkFilter : _noFilter,
+      child: keyboard,
     );
   }
 
@@ -1376,7 +1391,11 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                             });
                           },
                           child: Center(
-                            child: Text(em, style: TextStyle(fontSize: 62 * u)),
+                            // Pre-inverted so emoji keep their colours in dark mode.
+                            child: ColorFiltered(
+                              colorFilter: _dark ? _invertLightness : _noFilter,
+                              child: Text(em, style: TextStyle(fontSize: 62 * u)),
+                            ),
                           ),
                         );
                       },
@@ -1388,55 +1407,7 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
     );
   }
 
-  Future<void> _openClipboard() async {
-    _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
-    final b = widget.bridge;
-    final clips = b is ClipboardCapableBridge
-        ? await b.getClipboardItems()
-        : const <ClipboardEntry>[];
-    if (!mounted) return;
-    setState(() {
-      _clipboardItems = clips;
-      _clipboardSelected = null;
-      _quickMenuOpen = false;
-      _emojiOpen = false;
-      _clipboardOpen = true;
-    });
-  }
-
-  /// Applies a change in the store, then reloads the list from it.
-  Future<void> _editClipboard(
-    Future<void> Function(ClipboardCapableBridge b) change,
-  ) async {
-    final b = widget.bridge;
-    if (b is! ClipboardCapableBridge) return;
-    _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
-    await change(b);
-    final clips = await b.getClipboardItems();
-    if (!mounted) return;
-    setState(() {
-      _clipboardItems = clips;
-      _clipboardSelected = null;
-    });
-  }
-
-  void _pasteClip(String clip) {
-    _lastAutoCorrectRaw = null;
-    _lastAutoCorrectReplaced = null;
-    _lastCommitWasPredictionSpace = false;
-    _applyShadowCommit(clip);
-    final b = widget.bridge;
-    if (b is ClipboardCapableBridge) {
-      unawaited(b.pasteText(text: clip));
-      _dispatchKeyAction(action: 'feedbackOnly', sound: 'key');
-    } else {
-      _dispatchKeyAction(action: 'commit', text: clip, sound: 'key');
-    }
-    setState(() => _clipboardOpen = false);
-  }
-
   Widget _buildClipboardDrawer(double u, double sy) {
-    final ar = _prefs.isArabic;
     return Positioned(
       left: 36 * u,
       right: 36 * u,
@@ -1460,10 +1431,11 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(
-                    ar ? 'الحافظة' : 'Clipboard History',
+                    'Clipboard History',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1474,22 +1446,54 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                   ),
                 ),
                 SizedBox(width: 12 * u),
-                if (_clipboardItems.any((e) => !e.pinned)) ...[
-                  _clipPill(
-                    u,
-                    sy,
-                    label: ar ? 'مسح الكل' : 'Clear',
-                    color: const Color(0xFFB91C32),
-                    onTap: () => unawaited(_editClipboard((b) => b.clearClipboardItems())),
-                  ),
-                  SizedBox(width: 12 * u),
-                ],
-                _clipPill(
-                  u,
-                  sy,
-                  label: ar ? 'تم' : 'Done',
-                  color: const Color(0xFF25272E),
-                  onTap: () => setState(() => _clipboardOpen = false),
+                Row(
+                  children: [
+                    if (_clipboardItems.isNotEmpty)
+                      GestureDetector(
+                        onTap: () async {
+                          final b = widget.bridge;
+                          if (b is ClipboardCapableBridge) {
+                            await b.clearClipboardItems();
+                          }
+                          if (!mounted) return;
+                          setState(() => _clipboardItems = const []);
+                        },
+                        child: Container(
+                          padding: EdgeInsets.symmetric(horizontal: 22 * u, vertical: 10 * sy),
+                          margin: EdgeInsets.only(right: 12 * u),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD61C33).withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'Clear',
+                            style: TextStyle(
+                              fontSize: 30 * u,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFB91C32),
+                            ),
+                          ),
+                        ),
+                      ),
+                    GestureDetector(
+                      onTap: () => setState(() => _clipboardOpen = false),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 24 * u, vertical: 10 * sy),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Done',
+                          style: TextStyle(
+                            fontSize: 34 * u,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF25272E),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1498,154 +1502,55 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
               child: _clipboardItems.isEmpty
                   ? Center(
                       child: Text(
-                        ar ? 'النصوص المنسوخة بتظهر هون' : 'Copied text clips will appear here',
+                        'Copied text clips will appear here',
                         style: TextStyle(
                           fontSize: 34 * u,
                           color: const Color(0xFF646876),
                         ),
                       ),
                     )
-                  : GridView.builder(
-                      padding: EdgeInsets.zero,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisExtent: 236 * sy,
-                        mainAxisSpacing: 14 * sy,
-                        crossAxisSpacing: 14 * u,
-                      ),
+                  : ListView.separated(
                       itemCount: _clipboardItems.length,
-                      itemBuilder: (context, index) =>
-                          _buildClipCard(_clipboardItems[index], u, sy),
+                      separatorBuilder: (_, _) => SizedBox(height: 12 * sy),
+                      itemBuilder: (context, index) {
+                        final clip = _clipboardItems[index];
+                        return GestureDetector(
+                          onTap: () {
+                            _lastAutoCorrectRaw = null;
+                            _lastAutoCorrectReplaced = null;
+                            _lastCommitWasPredictionSpace = false;
+                            _applyShadowCommit(clip);
+                            final b = widget.bridge;
+                            if (b is ClipboardCapableBridge) {
+                              unawaited(b.pasteText(text: clip));
+                              _dispatchKeyAction(action: 'feedbackOnly', sound: 'key');
+                            } else {
+                              _dispatchKeyAction(action: 'commit', text: clip, sound: 'key');
+                            }
+                            setState(() => _clipboardOpen = false);
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 24 * u, vertical: 18 * sy),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(24 * u),
+                              border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                            ),
+                            child: Text(
+                              clip,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 32 * u,
+                                color: const Color(0xFF1F2229),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
             ),
-            if (_clipboardItems.isNotEmpty) ...[
-              SizedBox(height: 10 * sy),
-              Text(
-                ar ? 'كبسة مطوّلة للتثبيت أو الحذف' : 'Long-press a clip to pin or delete it',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 26 * u, color: const Color(0xFF646876)),
-              ),
-            ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildClipCard(ClipboardEntry clip, double u, double sy) {
-    final ar = _prefs.isArabic;
-    final selected = _clipboardSelected == clip.text;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (_clipboardSelected != null) {
-          setState(() => _clipboardSelected = null);
-        } else {
-          _pasteClip(clip.text);
-        }
-      },
-      onLongPress: () {
-        _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode', heavy: true);
-        setState(() => _clipboardSelected = clip.text);
-      },
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 22 * u, vertical: 16 * sy),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF20222A) : Colors.white.withValues(alpha: 0.88),
-          borderRadius: BorderRadius.circular(24 * u),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
-        ),
-        child: selected
-            ? Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _clipAction(
-                    u,
-                    icon: clip.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
-                    label: clip.pinned
-                        ? (ar ? 'إلغاء التثبيت' : 'Unpin')
-                        : (ar ? 'تثبيت' : 'Pin'),
-                    onTap: () => unawaited(
-                      _editClipboard((b) => b.setClipboardItemPinned(clip.text, !clip.pinned)),
-                    ),
-                  ),
-                  _clipAction(
-                    u,
-                    icon: Icons.delete_outline_rounded,
-                    label: ar ? 'حذف' : 'Delete',
-                    onTap: () => unawaited(
-                      _editClipboard((b) => b.deleteClipboardItem(clip.text)),
-                    ),
-                  ),
-                ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      clip.text,
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: TextScaler.noScaling,
-                      textDirection:
-                          isArabicText(clip.text) ? TextDirection.rtl : TextDirection.ltr,
-                      style: TextStyle(
-                        fontSize: 34 * u,
-                        height: 1.25,
-                        color: const Color(0xFF1F2229),
-                      ),
-                    ),
-                  ),
-                  if (clip.pinned)
-                    Icon(Icons.push_pin_rounded, size: 30 * u, color: const Color(0xFFD61C33)),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _clipAction(
-    double u, {
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 56 * u, color: Colors.white),
-          Text(
-            label,
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(fontSize: 28 * u, color: Colors.white),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _clipPill(
-    double u,
-    double sy, {
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 24 * u, vertical: 10 * sy),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(fontSize: 32 * u, fontWeight: FontWeight.w600, color: color),
         ),
       ),
     );
@@ -1834,7 +1739,27 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
                     title: 'Clipboard',
                     subtitle: 'Recent Copied Clips',
                     active: false,
-                    onTap: () => unawaited(_openClipboard()),
+                    onTap: () {
+                      _dispatchKeyAction(action: 'feedbackOnly', sound: 'mode');
+                      unawaited(_openClipboard());
+                    },
+                  ),
+                  _quickTile(
+                    u,
+                    sy,
+                    icon: Icons.dark_mode_rounded,
+                    title: 'المظهر / Theme',
+                    subtitle: const {
+                      'system': 'حسب الجوال',
+                      'light': 'فاتح',
+                      'dark': 'داكن',
+                    }[_prefs.themeMode]!,
+                    active: _prefs.themeMode == 'dark',
+                    onTap: () {
+                      const next = {'system': 'dark', 'dark': 'light', 'light': 'system'};
+                      final mode = next[_prefs.themeMode]!;
+                      _updatePref('themeMode', mode, _prefs.copyWith(themeMode: mode));
+                    },
                   ),
                   _quickTile(
                     u,
@@ -1946,87 +1871,25 @@ class TypewriterKeyboardWidgetState extends State<TypewriterKeyboardWidget>
   }
 }
 
-/// Toolbar button styled like a typewriter keycap: chrome bezel, pale face, sinks when pressed.
-class _TypewriterToolKey extends StatefulWidget {
-  final double diameter;
-  final IconData icon;
-  final bool active;
-  final String semanticLabel;
-  final VoidCallback onTap;
+const ColorFilter _noFilter = ColorFilter.matrix(<double>[
+  1, 0, 0, 0, 0,
+  0, 1, 0, 0, 0,
+  0, 0, 1, 0, 0,
+  0, 0, 0, 1, 0,
+]);
 
-  const _TypewriterToolKey({
-    super.key,
-    required this.diameter,
-    required this.icon,
-    required this.active,
-    required this.semanticLabel,
-    required this.onTap,
-  });
+/// Inverts lightness and keeps hue, so the red Backspace stays red.
+const ColorFilter _invertLightness = ColorFilter.matrix(<double>[
+  0.5748, -1.4304, -0.1444, 0, 255,
+  -0.4252, -0.4304, -0.1444, 0, 255,
+  -0.4252, -1.4304, 0.8556, 0, 255,
+  0, 0, 0, 1, 0,
+]);
 
-  @override
-  State<_TypewriterToolKey> createState() => _TypewriterToolKeyState();
-}
-
-class _TypewriterToolKeyState extends State<_TypewriterToolKey> {
-  bool _down = false;
-
-  void _setDown(bool value) {
-    if (mounted) setState(() => _down = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.diameter;
-    final sunk = _down || widget.active;
-    return Semantics(
-      button: true,
-      label: widget.semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _setDown(true),
-        onTapUp: (_) => _setDown(false),
-        onTapCancel: () => _setDown(false),
-        onTap: widget.onTap,
-        child: Container(
-          width: d,
-          height: d,
-          margin: EdgeInsets.only(top: sunk ? d * 0.06 : 0, bottom: sunk ? 0 : d * 0.06),
-          padding: EdgeInsets.all(d * 0.10),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const SweepGradient(
-              colors: [
-                Color(0xFFEAECEF),
-                Color(0xFFFFFFFF),
-                Color(0xFF262A34),
-                Color(0xFFF4F7FF),
-                Color(0xFF232730),
-                Color(0xFFEAECEF),
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF12151B).withValues(alpha: 0.42),
-                blurRadius: sunk ? d * 0.06 : d * 0.16,
-                offset: Offset(0, sunk ? d * 0.02 : d * 0.08),
-              ),
-            ],
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: sunk
-                    ? const [Color(0xFFC9CBD4), Color(0xFFE4E6EC)]
-                    : const [Color(0xFFFBFBFD), Color(0xFFD9DBE3)],
-              ),
-            ),
-            child: Icon(widget.icon, size: d * 0.46, color: const Color(0xFF1F2228)),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// The same inversion, softened: white becomes charcoal rather than black.
+const ColorFilter _darkFilter = ColorFilter.matrix(<double>[
+  0.4713, -1.1729, -0.1184, 0, 233,
+  -0.3487, -0.3529, -0.1184, 0, 233,
+  -0.3487, -1.1729, 0.7016, 0, 233,
+  0, 0, 0, 1, 0,
+]);

@@ -13,6 +13,7 @@ class KeyboardPreferences {
   final bool slowMo;
   final int mechanismView; // 0: classic, 1: crystal, 2: blueprint
   final String keyboardLanguage; // 'en' | 'ar'
+  final String themeMode; // 'system' | 'light' | 'dark'
 
   const KeyboardPreferences({
     this.soundEnabled = true,
@@ -26,6 +27,7 @@ class KeyboardPreferences {
     this.slowMo = false,
     this.mechanismView = 0,
     this.keyboardLanguage = 'en',
+    this.themeMode = 'system',
   });
 
   bool get isArabic => keyboardLanguage == 'ar';
@@ -45,6 +47,7 @@ class KeyboardPreferences {
       slowMo: (map['slowMo'] as bool?) ?? false,
       mechanismView: ((map['mechanismView'] as int?) ?? 0).clamp(0, 2),
       keyboardLanguage: (map['keyboardLanguage'] as String?) ?? 'en',
+      themeMode: (map['themeMode'] as String?) ?? 'system',
     );
   }
 
@@ -60,6 +63,7 @@ class KeyboardPreferences {
     bool? slowMo,
     int? mechanismView,
     String? keyboardLanguage,
+    String? themeMode,
   }) {
     return KeyboardPreferences(
       soundEnabled: soundEnabled ?? this.soundEnabled,
@@ -73,6 +77,7 @@ class KeyboardPreferences {
       slowMo: slowMo ?? this.slowMo,
       mechanismView: mechanismView ?? this.mechanismView,
       keyboardLanguage: keyboardLanguage ?? this.keyboardLanguage,
+      themeMode: themeMode ?? this.themeMode,
     );
   }
 }
@@ -106,13 +111,6 @@ class EditorContextState {
   }
 }
 
-class ClipboardEntry {
-  final String text;
-  final bool pinned;
-
-  const ClipboardEntry(this.text, {this.pinned = false});
-}
-
 abstract class KeyboardBridge {
   Future<void> keyAction({
     required String action, // 'commit' | 'replaceWord' | 'backspace' | 'deleteWord' | 'moveCursor' | 'return' | 'feedbackOnly'
@@ -142,13 +140,8 @@ abstract class KeyboardBridge {
 }
 
 abstract interface class ClipboardCapableBridge implements KeyboardBridge {
-  /// Pinned entries first, then the most recent copies.
-  Future<List<ClipboardEntry>> getClipboardItems();
-
-  /// Removes every entry that is not pinned.
+  Future<List<String>> getClipboardItems();
   Future<void> clearClipboardItems();
-  Future<void> deleteClipboardItem(String text);
-  Future<void> setClipboardItemPinned(String text, bool pinned);
   Future<void> pasteText({String? text});
   Future<void> selectAll();
 }
@@ -256,16 +249,10 @@ class AndroidImeBridge implements KeyboardBridge, ClipboardCapableBridge {
       _channel.invokeMethod('setPreference', {'key': key, 'value': value});
 
   @override
-  Future<List<ClipboardEntry>> getClipboardItems() async {
+  Future<List<String>> getClipboardItems() async {
     try {
-      final list = await _channel.invokeListMethod<Map<dynamic, dynamic>>('getClipboardItems');
-      return [
-        for (final m in list ?? const <Map<dynamic, dynamic>>[])
-          ClipboardEntry(
-            (m['text'] as String?) ?? '',
-            pinned: (m['pinned'] as bool?) ?? false,
-          ),
-      ];
+      final list = await _channel.invokeListMethod<String>('getClipboardItems');
+      return list ?? const [];
     } catch (_) {
       return const [];
     }
@@ -275,20 +262,6 @@ class AndroidImeBridge implements KeyboardBridge, ClipboardCapableBridge {
   Future<void> clearClipboardItems() async {
     try {
       await _channel.invokeMethod('clearClipboardItems');
-    } catch (_) {}
-  }
-
-  @override
-  Future<void> deleteClipboardItem(String text) async {
-    try {
-      await _channel.invokeMethod('deleteClipboardItem', {'text': text});
-    } catch (_) {}
-  }
-
-  @override
-  Future<void> setClipboardItemPinned(String text, bool pinned) async {
-    try {
-      await _channel.invokeMethod('setClipboardItemPinned', {'text': text, 'pinned': pinned});
     } catch (_) {}
   }
 

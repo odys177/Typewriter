@@ -259,7 +259,7 @@ class KeyboardBakeCache {
     );
 
     // 3. Rich directional down-right studio cast shadows + tight contact occlusion under all 32 keycaps
-    for (final def in kKeyDefs) {
+    for (final def in kAllKeyDefs) {
       final sx0 = def.x - def.w * 0.46;
       final sy0 = def.y - def.h * 0.42 + 12.0;
       final rrect = RRect.fromRectAndRadius(
@@ -1328,7 +1328,7 @@ class KeyboardBakeCache {
     }
     _keySprites.clear();
 
-    for (final def in kKeyDefs) {
+    for (final def in kAllKeyDefs) {
       _keySprites[def.id] = _bakeSingleKey(def, layer, shifted, capsLock, actionLabel);
     }
   }
@@ -1917,6 +1917,44 @@ class KeyboardBakeCache {
 
       if (crystal) drawGlobe(stroke(6.0, const Color(0xDDFFFFFF)));
       drawGlobe(stroke(3.0, inkColor));
+      c.restore();
+      return;
+    }
+
+    if (def.id.startsWith('t_')) {
+      void drawIcon(Paint p) {
+        if (def.id == 't_emoji') {
+          c.drawCircle(Offset.zero, 26.0, p);
+          c.drawCircle(const Offset(-9, -7), 1.6, p);
+          c.drawCircle(const Offset(9, -7), 1.6, p);
+          c.drawPath(
+            Path()
+              ..moveTo(-13, 6)
+              ..quadraticBezierTo(0, 20, 13, 6),
+            p,
+          );
+        } else {
+          c.drawRRect(
+            RRect.fromRectAndRadius(const Rect.fromLTWH(-19, -21, 38, 48), const Radius.circular(6)),
+            p,
+          );
+          c.drawRRect(
+            RRect.fromRectAndRadius(const Rect.fromLTWH(-9, -27, 18, 11), const Radius.circular(4)),
+            p,
+          );
+          c.drawLine(const Offset(-9, -1), const Offset(9, -1), p);
+          c.drawLine(const Offset(-9, 11), const Offset(9, 11), p);
+        }
+      }
+
+      Paint stroke(double width, Color color) => Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..color = color;
+
+      if (crystal) drawIcon(stroke(6.0, const Color(0xDDFFFFFF)));
+      drawIcon(stroke(3.0, inkColor));
       c.restore();
       return;
     }
